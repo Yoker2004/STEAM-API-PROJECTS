@@ -130,7 +130,7 @@ def main(): #ROBUSTIFY OTHER FEATURES FOR HTTP ERRORS, THEN MISSING GAMES, PRIVA
     to_process = {starting_id}
     visited = set()
 
-    max_users = 10
+    max_users = 5 #raise limits after making more robust, 5 for testing
     processed = 0
 
     while to_process and processed < max_users:
