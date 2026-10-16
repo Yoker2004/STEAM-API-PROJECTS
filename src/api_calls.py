@@ -1,6 +1,8 @@
+from asyncio import wait
 from collections import UserString
 
 import requests
+import time
 import os
 from dotenv import load_dotenv
 from pathlib import Path
@@ -17,6 +19,57 @@ if not API_KEY:
 
 url = "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/"
 
+Error_table = {400 : 'Bad Request',
+               401 : 'Unauthorized',#HTTP dictionary for easy lookup
+               403 : 'Forbidden',
+               404: 'Not Found',
+               429 : "Rate Limited",
+
+               }
+for key in range(500, 600):
+    Error_table[key] = 'Server Error'
+
+    import time
+    import requests
+
+import time
+import requests
+
+
+def make_request(link, parameters, max_retries=3):
+
+    for attempt in range(max_retries):
+        try:
+            response = requests.get(
+                link,
+                params=parameters,
+                timeout=10
+            )
+        except requests.exceptions.RequestException as exc:
+            print(f'Request failed: {exc}')
+
+            if attempt < max_retries-1:
+                time.sleep(2**attempt)
+                continue
+            return None
+        if response.status_code == 200:
+            return response
+
+        if (response.status_code == 429 or response.status_code >= 500):
+
+            if attempt < max_retries-1:
+
+                wait_time = 2**attempt
+                print(f'HTTP {response.status_code} ({Error_table.get(response.status_code)}). Retrying in {wait_time} seconds...'
+                      )
+
+                time.sleep(wait_time)
+                continue
+        #other response codes
+        return response
+
+    return None
+
 
 def get_games(steam_id, api_key): #fetches game data as json
 
@@ -28,10 +81,28 @@ def get_games(steam_id, api_key): #fetches game data as json
         "format": "json"
 
     }
-    response = requests.get(url, params=parameters)
-    response.raise_for_status()
+    response = requests.make_request(url, params=parameters)
+    if response is None:
+        print(f'Request failed for user {steam_id}')
+        return None
 
-    return response.json()
+    if response.status_code != 200: #not 200 means unsuccessful
+        code = response.status_code
+        message = Error_table.get(code, "Unexpected error") #Unexpected for errors outside the table
+
+        print(f'Steam API HTTP code for user {steam_id}: {code}({message})')
+
+        return None
+
+    try:
+        return response.json()
+
+    except ValueError:
+
+        print(f'Invalid JSON returned for user {steam_id}')
+
+        return None
+
 
 
 def print_games(): #prints games and called metrics
@@ -73,10 +144,14 @@ def get_friend(steam_id, api_key):
         "format": "json"
     }
 
-    response = requests.get(friend_url, params=parameters)
-    response.raise_for_status()
+    response = requests.get(friend_url, params=parameters, timeout=10)
+    if response.status_code == 200:
+        return response.json()
+    if response.status_code== 401:
+        print(f'Friends list unavailable for user {steam_id} (private profile)')
+        return None
 
-    return response.json()
+
 #TODO
 
 
