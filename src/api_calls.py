@@ -81,7 +81,7 @@ def get_games(steam_id, api_key): #fetches game data as json
         "format": "json"
 
     }
-    response = requests.make_request(url, params=parameters)
+    response = make_request(url, parameters)
     if response is None:
         print(f'Request failed for user {steam_id}')
         return None
@@ -143,13 +143,26 @@ def get_friend(steam_id, api_key):
         "relationship": "friend",
         "format": "json"
     }
+#TODO: CHANGE GET_FRIEND LOGIC TO MATCH GET_GAMES DUE TO NEW MAKE_REQUESTS FUNCTION
+    response = make_request(friend_url, parameters)
 
-    response = requests.get(friend_url, params=parameters, timeout=10)
-    if response.status_code == 200:
-        return response.json()
-    if response.status_code== 401:
-        print(f'Friends list unavailable for user {steam_id} (private profile)')
+    if response is None:
+        print(f'Request failed for user {steam_id}')
         return None
+
+    if response.status_code != 200:
+        code = response.status_code
+        message = Error_table.get(code, "Unexpected error")
+        print(f'Steam API HTTP code for user {steam_id}: {code}({message})')
+
+        return None
+
+    try:
+        return response.json()
+    except ValueError:
+        print(f'Invalid JSON returned for user {steam_id}')
+        return None
+
 
 
 #TODO
@@ -201,6 +214,7 @@ def friend_data_exists(steam_id):
 
 
 def main(): #ROBUSTIFY OTHER FEATURES FOR HTTP ERRORS, THEN MISSING GAMES, PRIVATE PROFILES, ETC. THEN TEST AGAIN.
+    #TODO: ADD RESAMPLING STRATEGY AND TEST WITH LIMITED STARTING USER NUMBER
     starting_id = 76561198434801247
     to_process = {starting_id}
     visited = set()
