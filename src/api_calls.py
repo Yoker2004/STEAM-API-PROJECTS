@@ -7,6 +7,7 @@ import os
 from dotenv import load_dotenv
 from pathlib import Path
 import json
+import random
 
 from openpyxl.compat.numbers import NUMPY
 
@@ -143,7 +144,6 @@ def get_friend(steam_id, api_key):
         "relationship": "friend",
         "format": "json"
     }
-#TODO: CHANGE GET_FRIEND LOGIC TO MATCH GET_GAMES DUE TO NEW MAKE_REQUESTS FUNCTION
     response = make_request(friend_url, parameters)
 
     if response is None:
@@ -165,10 +165,7 @@ def get_friend(steam_id, api_key):
 
 
 
-#TODO
 
-
-#TODO
 #EXTRACT FRIEND IDS WITH FUNCTION
 def friend_id_extract(data):
     friends = data.get("friendslist", {}).get("friends", [])
@@ -204,49 +201,87 @@ def friend_data_exists(steam_id):
 
 
 
+random.seed(21)
+def main():
+    starting_ids = {76561198434801247, #my personal account
+                    76561197990089870, #shooter game main
+                    76561199242950596, #Varied
+                    76561198009281043, #moba main
+                    76561198007734295} #flight sim main
 
-#MAKE to_process = {} SET WITH ONE OR MORE STARTING USERS
-
-
-
-#MAKE processed_friends = set()
-#WHILE LOOP QUEUE, SET MAX USER NUM LATER
-
-
-def main(): #ROBUSTIFY OTHER FEATURES FOR HTTP ERRORS, THEN MISSING GAMES, PRIVATE PROFILES, ETC. THEN TEST AGAIN.
-    #TODO: ADD RESAMPLING STRATEGY AND TEST WITH LIMITED STARTING USER NUMBER
-    starting_id = 76561198434801247
-    to_process = {starting_id}
+    to_process = set(starting_ids)
     visited = set()
-
-    max_users = 5 #raise limits after making more robust, 5 for testing
+    max_users = 500  #raise limits after making more robust, 5 for testing
+    max_friends_user = 5
     processed = 0
 
-    while to_process and processed < max_users:
+    successful_games = 0
+    unavailable_games = 0
+    private_friends_lists = 0
 
+    while to_process and processed < max_users:
+        #Remove one steam ID from queue
         steam_id = to_process.pop()
-        print(f"Processing {steam_id}")
+
+        #Avoid processing same user twice
+        visited.add(steam_id)
+
+        print(f'Processing user {steam_id} ({processed + 1}/{max_users})...')
 
         # ------------------------------
         #             GAMES
         # ------------------------------
 
         if not user_data_exists(steam_id):
-            print(f"fetching games for {steam_id}...")
+            print(f"Fetching games for {steam_id}...")
 
             game_data = get_games(steam_id, API_KEY)
-            save_raw_data(game_data, steam_id, "users")
+
+            if game_data is not None:
+                save_raw_data(game_data, steam_id, "users")
+                print(f"Game data for user {steam_id} saved")
+            else:
+                print(f"Game data for user {steam_id} unavailable")
+
         else:
-            print(f"User {steam_id} already processed")
+            print(f"Game data already exists for user {steam_id}")
+
+        # Count whether game data is available, regardless of when it was collected
+        if user_data_exists(steam_id):
+            successful_games += 1
+        else:
+            unavailable_games += 1
+
+        # if not user_data_exists(steam_id):
+        #     print(f"fetching games for {steam_id}...")
+        #     game_data = get_games(steam_id, API_KEY)
+        #
+        #     if game_data is not None:
+        #         save_raw_data(game_data, steam_id, "users")
+        #         print(f'Game data for user {steam_id} saved')
+        #         successful_games +=1
+        #
+        #     else:
+        #         print(f'Game data for user {steam_id} unavailable')
+        #         unavailable_games += 1
+        # else:
+        #     print(f"User {steam_id} already processed/game data already exists for user {steam_id}")
 
         # -------------------------------
         #               FRIENDS
         # -------------------------------
         if not friend_data_exists(steam_id):
-            print(f"fetching friends for {steam_id}...")
+            #fetch friends list data if it doesn't exist
+            print(f"fetching friends for user {steam_id}...")
             friend_data = get_friend(steam_id, API_KEY)
 
-            save_raw_data(friend_data, steam_id, "friendship")
+            if friend_data is not None:
+                save_raw_data(friend_data, steam_id, "friendship")
+                print(f'Friends list for user {steam_id} saved')
+
+            else:
+                print(f"Friends list for user {steam_id} unavailable")
+                private_friends_lists += 1
 
         else:
             print(f"{steam_id} friends already processed")
@@ -255,13 +290,41 @@ def main(): #ROBUSTIFY OTHER FEATURES FOR HTTP ERRORS, THEN MISSING GAMES, PRIVA
         # --------------------------------------
         #               FINDING MORE USERS
         # --------------------------------------
-        friend_ids = friend_id_extract(friend_data)
-        to_process.update(friend_ids)
+        if friend_data is not None:
+            friend_ids = friend_id_extract(friend_data)
+            #only new discovered users are eligible to be sampled
+            eligible_friends = [friend_id for friend_id in friend_ids
+                            if friend_id not in visited
+                            and friend_id not in to_process]
+
+            #random sampling up to max_friends_user
+            sampled_friends = random.sample(eligible_friends,
+                                        min(max_friends_user,
+                                        len(eligible_friends))
+        )
+            to_process.update(sampled_friends)
+
+            print(f'Found {len(friend_ids)} friends')
+            print(f'Sampled {len(sampled_friends)} friends')
+        else:
+            # unavailable friends list; Keeps user data, but doesn't find new users from it
+            print(f"{steam_id} friends unavailable, skipping user discovery")
+
 
         processed += 1
-
-        print(f'found {len(friend_ids)} friends')
+        print(f"\n***************")
         print(f"Queue size: {len(to_process)}")
+        print(f"***************")
+
+    print("\n--------------------------------")
+    print("COLLECTION COMPLETE")
+    print(f"Users visited: {len(visited)}")
+    print(f"Users processed: {processed}")
+    print(f"Successful game data collections: {successful_games}")
+    print(f"Unavailable game data: {unavailable_games}")
+    print(f"Unavailable friend lists: {private_friends_lists}")
+    print("--------------------------------")
+
 
 #
 #
