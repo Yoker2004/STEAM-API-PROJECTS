@@ -1,6 +1,3 @@
-from asyncio import wait
-from collections import UserString
-
 import requests
 import time
 import os
@@ -8,8 +5,6 @@ from dotenv import load_dotenv
 from pathlib import Path
 import json
 import random
-
-from openpyxl.compat.numbers import NUMPY
 
 #76561198434801247 steam id
 load_dotenv()
@@ -29,12 +24,6 @@ Error_table = {400 : 'Bad Request',
                }
 for key in range(500, 600):
     Error_table[key] = 'Server Error'
-
-    import time
-    import requests
-
-import time
-import requests
 
 
 def make_request(link, parameters, max_retries=3):
@@ -252,20 +241,6 @@ def main():
         else:
             unavailable_games += 1
 
-        # if not user_data_exists(steam_id):
-        #     print(f"fetching games for {steam_id}...")
-        #     game_data = get_games(steam_id, API_KEY)
-        #
-        #     if game_data is not None:
-        #         save_raw_data(game_data, steam_id, "users")
-        #         print(f'Game data for user {steam_id} saved')
-        #         successful_games +=1
-        #
-        #     else:
-        #         print(f'Game data for user {steam_id} unavailable')
-        #         unavailable_games += 1
-        # else:
-        #     print(f"User {steam_id} already processed/game data already exists for user {steam_id}")
 
         # -------------------------------
         #               FRIENDS
